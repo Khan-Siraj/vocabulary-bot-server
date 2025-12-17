@@ -29,6 +29,7 @@ model User {
   passwordResetTokens PasswordResetToken[]
   sessions            UserSession[]
   vocabulary          WordProgress[]
+  vocabularyLists     VocabularyList[]
 
   @@index([email])
   @@index([username])
@@ -93,15 +94,21 @@ enum WordStatus {
 }
 
 model WordProgress {
-  id             String     @id @default(uuid())
-  userId         String     @map("user_id")
-  word           String
-  status         WordStatus @default(NEW)
-  proficiency    Int        @default(0)
-  lastReviewedAt DateTime   @default(now()) @map("last_reviewed_at")
-  nextReviewAt   DateTime?  @map("next_review_at")
-  createdAt      DateTime   @default(now()) @map("created_at")
-  updatedAt      DateTime   @updatedAt @map("updated_at")
+  id          String     @id @default(uuid())
+  userId      String     @map("user_id")
+  word        String
+  status      WordStatus @default(NEW)
+  proficiency Int        @default(0)
+
+  // SRS Fields
+  easeFactor  Float @default(2.5) @map("ease_factor")
+  interval    Int   @default(0) // Interval in days
+  repetitions Int   @default(0) // Consecutive correct reviews
+
+  lastReviewedAt DateTime  @default(now()) @map("last_reviewed_at")
+  nextReviewAt   DateTime? @map("next_review_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
 
   // Relations
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -110,4 +117,22 @@ model WordProgress {
   @@index([userId])
   @@index([status])
   @@map("word_progress")
+}
+
+model VocabularyList {
+  id          String   @id @default(uuid())
+  userId      String   @map("user_id")
+  name        String
+  description String?
+  words       String[] // List of words
+  isPublic    Boolean  @default(false) @map("is_public")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("vocabulary_lists")
 }

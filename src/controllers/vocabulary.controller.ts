@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { PrismaClient, WordStatus } from '@prisma/client';
+import { srsService } from '../services/srs.service';
 
 const prisma = new PrismaClient();
 
@@ -131,4 +132,105 @@ export const vocabularyController = {
       res.status(500).json({ message: 'Error fetching vocabulary list' });
     }
   },
+
+  /**
+   * Get words due for review
+   */
+  getDueWords: async (req: Request, res: Response) => {
+    try {
+      const userId = (req as any).user.userId;
+      const limit = parseInt(req.query.limit as string) || 20;
+
+      const dueWords = await prisma.wordProgress.findMany({
+        where: {
+          userId,
+          status: { in: [WordStatus.LEARNING, WordStatus.MASTERED] },
+          OR: [
+            { nextReviewAt: { lte: new Date() } },
+            { nextReviewAt: null }
+          ]
+        },
+        orderBy: { nextReviewAt: 'asc' },
+        take: limit
+      });
+
+      res.json(dueWords);
+    } catch (error) {
+      console.error('Get due words error:', error);
+      res.status(500).json({ message: 'Error fetching due words' });
+    }
+  },
+
+  /**
+   * Submit a review for a word
+   */
+  reviewWord: async (req: Request, res: Response) => {
+    try {
+      const { word, quality } = req.body; // quality: 0-5
+      const userId = (req as any).user.userId;
+
+      if (!word || quality === undefined) {
+        return res.status(400).json({ message: 'Word and quality are required' });
+      }
+
+      // Get current progress
+      const currentProgress = await prisma.wordProgress.findUnique({
+        where: {
+          userId_word: {
+            userId,
+            word: word.toLowerCase()
+          }
+        }
+      });
+
+      if (!currentProgress) {
+        return res.status(404).json({ message: 'Word not found in progress tracking' });
+      }
+
+      // Calculate new SRS parameters
+      const srsResult = srsService.calculateReview(
+        currentProgress.easeFactor,
+        currentProgress.repetitions,
+        currentProgress.interval,
+        quality
+      );
+
+      // Determine new status
+      let newStatus = currentProgress.status;
+      if (currentProgress.status === WordStatus.NEW) {
+        newStatus = WordStatus.LEARNING;
+      }
+      if (srsResult.repetitions >= 5) { // Arbitrary threshold for "Mastered"
+        newStatus = WordStatus.MASTERED;
+      }
+      // If quality is low, maybe demote? (SM-2 handles interval reset, so status change might be visual only)
+      if (quality < 3) {
+         newStatus = WordStatus.LEARNING;
+      }
+
+      // Update database
+      const updatedProgress = await prisma.wordProgress.update({
+        where: {
+          userId_word: {
+            userId,
+            word: word.toLowerCase()
+          }
+        },
+        data: {
+          easeFactor: srsResult.easeFactor,
+          interval: srsResult.interval,
+          repetitions: srsResult.repetitions,
+          nextReviewAt: srsResult.nextReviewDate,
+          lastReviewedAt: new Date(),
+          status: newStatus,
+          proficiency: Math.min(100, (srsResult.repetitions * 10)) // Simple proficiency calc
+        }
+      });
+
+      res.json(updatedProgress);
+    } catch (error) {
+      console.error('Review word error:', error);
+      res.status(500).json({ message: 'Error submitting review' });
+    }
+  }
 };

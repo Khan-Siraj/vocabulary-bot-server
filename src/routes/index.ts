@@ -3,6 +3,8 @@ import authRoutes from './auth.routes';
 import userRoutes from './user.routes';
 import vocabularyRoutes from './vocabulary.routes';
 
+import listsRoutes from './lists.routes';
+
 const router = Router();
 
 // Health check endpoint
@@ -18,5 +20,6 @@ router.get('/health', (_req, res) => {
 router.use('/auth', authRoutes);
 router.use('/users', userRoutes);
 router.use('/vocabulary', vocabularyRoutes);
+router.use('/lists', listsRoutes);
 
 export default router;

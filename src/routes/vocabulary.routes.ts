@@ -13,7 +13,15 @@ router.post('/progress', vocabularyController.updateProgress);
 // Get stats
 router.get('/stats', vocabularyController.getStats);
 
+
+// Get due words
+router.get('/due', vocabularyController.getDueWords);
+
+// Submit review
+router.post('/review', vocabularyController.reviewWord);
+
 // Get list
 router.get('/list', vocabularyController.getList);
+
 
 export default router;
